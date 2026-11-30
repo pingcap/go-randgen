@@ -71,7 +71,15 @@ the detail of yy syntax to see following *Grammar Guide*.
 
 `gentest` and `gensql` apply the SQL execution safety policy to generated
 scripts before writing any output files. If any script violates the policy,
-the command returns an error without creating or replacing its SQL files.
+the command returns an error without creating its SQL files.
+
+SQL output files are created exclusively with owner-only permissions (`0600`).
+Existing files and symbolic links are refused; choose a new output prefix
+rather than reusing an existing one. All destinations are reserved before SQL
+is written, and a failed operation removes only files it created whose paths
+still identify the same files. Use a trusted, private output directory:
+exclusive creation protects existing paths, but cannot prevent another writer
+from subsequently replacing directory entries.
 
 Saved scripts additionally reject every backslash byte and the standalone
 client-command words `system`, `source`, `pager`, `tee`, `connect`, `edit`,

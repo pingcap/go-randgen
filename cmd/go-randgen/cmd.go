@@ -157,8 +157,8 @@ func randomSQLArtifact(sqls []string) sqlArtifact {
 // differently from the database driver or the SQL safety checker.
 var artifactClientCommand = regexp.MustCompile(`(?i)(^|[^a-z0-9_$])(system|source|pager|tee|connect|edit|delimiter|charset|ssl_session_data_print)([^a-z0-9_$]|$)|(?m:^[[:space:]]*\.)`)
 
-func writeSQLArtifacts(artifacts ...sqlArtifact) error {
-	// Validate the exact bytes of every artifact before creating or replacing any file.
+func writeSQLArtifacts(artifacts ...sqlArtifact) (err error) {
+	// Validate every artifact before creating any output file.
 	for _, artifact := range artifacts {
 		if strings.Contains(artifact.sql, `\`) || artifactClientCommand.MatchString(artifact.sql) {
 			return fmt.Errorf("SQL artifact blocked by safety policy: client command syntax")
@@ -168,8 +168,41 @@ func writeSQLArtifacts(artifacts ...sqlArtifact) error {
 		}
 	}
 
+	files := make([]*os.File, 0, len(artifacts))
+	defer func() {
+		created := make([]os.FileInfo, len(files))
+		for i, file := range files {
+			info, statErr := file.Stat()
+			created[i] = info
+			if err == nil {
+				err = statErr
+			}
+			if closeErr := file.Close(); err == nil {
+				err = closeErr
+			}
+		}
+		if err != nil {
+			for i, file := range files {
+				current, statErr := os.Lstat(file.Name())
+				if statErr == nil && created[i] != nil && os.SameFile(created[i], current) {
+					if removeErr := os.Remove(file.Name()); removeErr != nil {
+						err = fmt.Errorf("%v; cleanup incomplete SQL artifact: %v", err, removeErr)
+					}
+				}
+			}
+		}
+	}()
+
+	// Reserve every destination before writing either part of split output.
 	for _, artifact := range artifacts {
-		if err := ioutil.WriteFile(artifact.path, []byte(artifact.sql), os.ModePerm); err != nil {
+		file, err := os.OpenFile(artifact.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		files = append(files, file)
+	}
+	for i, file := range files {
+		if _, err := file.WriteString(artifacts[i].sql); err != nil {
 			return err
 		}
 	}

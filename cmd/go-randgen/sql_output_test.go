@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io/ioutil"
 	"os"
 	"path/filepath"
@@ -182,4 +183,97 @@ func TestOfflineSQLCommandsRejectClientSyntax(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestSQLArtifactsArePrivateAndExclusive(t *testing.T) {
+	dir, err := ioutil.TempDir("", "randgen-private-output")
+	require.NoError(t, err)
+	defer os.RemoveAll(dir)
+	output := filepath.Join(dir, "new.sql")
+	require.NoError(t, writeSQLArtifacts(sqlArtifact{path: output, sql: "SELECT 1;"}))
+	info, err := os.Stat(output)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	require.Error(t, writeSQLArtifacts(sqlArtifact{path: output, sql: "SELECT 2;"}))
+	content, err := ioutil.ReadFile(output)
+	require.NoError(t, err)
+	assert.Equal(t, "SELECT 1;", string(content))
+
+	for _, targetExists := range []bool{false, true} {
+		t.Run(fmt.Sprint(targetExists), func(t *testing.T) {
+			target := filepath.Join(dir, fmt.Sprintf("target-%t.sql", targetExists))
+			if targetExists {
+				require.NoError(t, ioutil.WriteFile(target, []byte("SELECT 3;"), 0600))
+			}
+			link := target + ".link"
+			require.NoError(t, os.Symlink(target, link))
+			require.Error(t, writeSQLArtifacts(sqlArtifact{path: link, sql: "SELECT 4;"}))
+			linked, err := os.Readlink(link)
+			require.NoError(t, err)
+			assert.Equal(t, target, linked)
+			content, err := ioutil.ReadFile(target)
+			if targetExists {
+				require.NoError(t, err)
+				assert.Equal(t, "SELECT 3;", string(content))
+			} else {
+				assert.True(t, os.IsNotExist(err))
+			}
+		})
+	}
+}
+
+func TestSQLArtifactsReserveAllPathsBeforeWriting(t *testing.T) {
+	dir, err := ioutil.TempDir("", "randgen-split-output")
+	require.NoError(t, err)
+	defer os.RemoveAll(dir)
+	first := filepath.Join(dir, "test.data.sql")
+	second := filepath.Join(dir, "test.rand.sql")
+	require.NoError(t, ioutil.WriteFile(second, []byte("SELECT 1;"), 0600))
+	artifacts := []sqlArtifact{{path: first, sql: "SELECT 2;"}, {path: second, sql: "SELECT 3;"}}
+	require.Error(t, writeSQLArtifacts(artifacts...))
+	_, err = os.Stat(first)
+	assert.True(t, os.IsNotExist(err))
+	content, err := ioutil.ReadFile(second)
+	require.NoError(t, err)
+	assert.Equal(t, "SELECT 1;", string(content))
+	require.NoError(t, os.Remove(second))
+	require.NoError(t, writeSQLArtifacts(artifacts...))
+	for _, artifact := range artifacts {
+		content, err := ioutil.ReadFile(artifact.path)
+		require.NoError(t, err)
+		assert.Equal(t, artifact.sql, string(content))
+		info, err := os.Stat(artifact.path)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
+	}
+}
+
+func TestSQLArtifactsConcurrentWriters(t *testing.T) {
+	dir, err := ioutil.TempDir("", "randgen-concurrent-output")
+	require.NoError(t, err)
+	defer os.RemoveAll(dir)
+	first := filepath.Join(dir, "test.data.sql")
+	second := filepath.Join(dir, "test.rand.sql")
+	start := make(chan struct{})
+	results := make(chan error, 8)
+	for i := 0; i < cap(results); i++ {
+		go func(i int) {
+			<-start
+			sql := fmt.Sprintf("SELECT %d;", i)
+			results <- writeSQLArtifacts(sqlArtifact{path: first, sql: sql}, sqlArtifact{path: second, sql: sql})
+		}(i)
+	}
+	close(start)
+	successes := 0
+	for i := 0; i < cap(results); i++ {
+		if <-results == nil {
+			successes++
+		}
+	}
+	require.Equal(t, 1, successes)
+	firstSQL, err := ioutil.ReadFile(first)
+	require.NoError(t, err)
+	secondSQL, err := ioutil.ReadFile(second)
+	require.NoError(t, err)
+	assert.Equal(t, string(firstSQL), string(secondSQL))
 }
