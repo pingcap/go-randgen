@@ -381,9 +381,9 @@ func sqlSecurityTokens(statement string, mode sqlQuoteMode, mysqlComments bool, 
 			}
 			fallthrough
 		default:
-			if isSQLWordByte(statement[offset]) || keepSyntax && statement[offset] >= 0x80 {
+			if isSQLWordByte(statement[offset]) {
 				start := offset
-				for offset < len(statement) && (isSQLWordByte(statement[offset]) || keepSyntax && statement[offset] >= 0x80) {
+				for offset < len(statement) && isSQLWordByte(statement[offset]) {
 					offset++
 				}
 				name := statement[start:offset]
@@ -431,7 +431,7 @@ func skipSQLLine(statement string, offset int, stopAtCR bool) int {
 
 func isSQLWordByte(char byte) bool {
 	return char == '_' || char == '$' || char >= 'a' && char <= 'z' ||
-		char >= 'A' && char <= 'Z' || char >= '0' && char <= '9'
+		char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char >= 0x80
 }
 
 // Dollar-quote tags follow identifier rules, excluding '$' within the tag.

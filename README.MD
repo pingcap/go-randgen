@@ -214,6 +214,10 @@ boundaries; unterminated dollar quotes are rejected. Validation checks
 alternative dialect interpretations conservatively, so ambiguous SQL may
 be rejected even if harmless for a particular database.
 
+Identifier boundaries use the same non-ASCII byte rule in the deny checks
+and authorization checks. Dollar signs inside non-ASCII identifiers stay
+part of the identifier.
+
 MySQL/MariaDB executable comments (`/*! ... */` and `/*M! ... */`) are
 rejected because their execution depends on the server flavour and version.
 Use ordinary SQL instead.
