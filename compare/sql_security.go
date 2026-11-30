@@ -355,9 +355,10 @@ func sqlSecurityTokens(statement string, mode sqlQuoteMode, mysqlComments bool, 
 				}
 				contentStart := offset + 2
 				contentEnd := end - 2
-				// Servers may execute or ignore the body depending on flavour and version.
+				// MySQL, MariaDB and TiDB may execute the body depending on flavour, version and features.
 				if contentStart < contentEnd && (statement[contentStart] == '!' ||
-					contentStart+1 < contentEnd && (statement[contentStart] == 'M' || statement[contentStart] == 'm') && statement[contentStart+1] == '!') {
+					contentStart+1 < contentEnd && (statement[contentStart] == 'M' || statement[contentStart] == 'm' ||
+						statement[contentStart] == 'T' || statement[contentStart] == 't') && statement[contentStart+1] == '!') {
 					return append(tokens, "EXECUTABLE_COMMENT")
 				}
 				offset = end
