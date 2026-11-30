@@ -54,7 +54,7 @@ func validateSQLAuthorization(tokens []string) error {
 			}
 		}
 		if i+1 < len(tokens) && tokens[i+1] == "(" &&
-			(len(token) > 0 && (isSQLWordByte(token[0]) || token[0] >= 0x80 || token[0] == '"' || token[0] == 0)) &&
+			(len(token) > 0 && (isSQLWordByte(token[0]) || token[0] == '"' || token[0] == 0)) &&
 			!allowedSQLCall(tokens, i, statementStart) {
 			return fmt.Errorf("SQL statement blocked by safety policy: unapproved function")
 		}
