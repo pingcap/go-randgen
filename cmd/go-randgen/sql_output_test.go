@@ -85,6 +85,8 @@ func TestOfflineSQLRejectsPrivilegedEquivalents(t *testing.T) {
 	output := filepath.Join(dir, "new.sql")
 	for _, statement := range []string{
 		"SELECT * FROM mysql.user",
+		"/*T! CREATE USER policy_test_user */",
+		"SELECT 1; /*T![auto_rand] SET GLOBAL general_log = ON */",
 		"SELECT policy_test_function()",
 		"SELECT * FROM pg_catalog.pg_authid",
 		"SELECT set_config",
