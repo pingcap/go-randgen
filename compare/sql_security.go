@@ -160,6 +160,7 @@ type sqlQuoteMode int
 const (
 	sqlQuoteStandard sqlQuoteMode = iota
 	sqlQuoteBackslash
+	sqlQuoteMySQLANSI
 	sqlQuotePostgres
 	sqlQuotePostgresBackslash
 	sqlQuoteSQLite
@@ -167,7 +168,7 @@ const (
 
 func validateSQLSafety(statement string) error {
 	// Drivers disagree on quotes and line comments; every reading must be safe.
-	modes := []sqlQuoteMode{sqlQuoteStandard, sqlQuoteBackslash, sqlQuotePostgres, sqlQuotePostgresBackslash}
+	modes := []sqlQuoteMode{sqlQuoteStandard, sqlQuoteBackslash, sqlQuoteMySQLANSI, sqlQuotePostgres, sqlQuotePostgresBackslash}
 	// SQLite also differs from the standard pass when a line comment contains CR.
 	if strings.ContainsAny(statement, "[\r") {
 		modes = append(modes, sqlQuoteSQLite)
@@ -257,7 +258,7 @@ func sqlSecurityTokens(statement string, mode sqlQuoteMode, mysqlComments bool, 
 			// PostgreSQL E-strings always use backslash escapes, even beside ordinary strings.
 			escapeString := (mode == sqlQuotePostgres || mode == sqlQuotePostgresBackslash) && offset > 0 && (statement[offset-1] == 'E' || statement[offset-1] == 'e') &&
 				(offset == 1 || !isSQLWordByte(statement[offset-2]))
-			end := skipSQLQuoted(statement, offset, statement[offset], mode == sqlQuoteBackslash || mode == sqlQuotePostgresBackslash || escapeString)
+			end := skipSQLQuoted(statement, offset, statement[offset], mode == sqlQuoteBackslash || mode == sqlQuoteMySQLANSI || mode == sqlQuotePostgresBackslash || escapeString)
 			// MySQL accepts a string literal as the storage engine name.
 			if end > offset+1 && len(tokens) > 0 && tokens[len(tokens)-1] == "ENGINE" &&
 				isSQLFederatedEngineName(statement[offset+1:end-1]) {
@@ -265,7 +266,8 @@ func sqlSecurityTokens(statement string, mode sqlQuoteMode, mysqlComments bool, 
 			}
 			offset = end
 		case '"', '`':
-			end := skipSQLQuoted(statement, offset, statement[offset], mode == sqlQuoteBackslash)
+			// MySQL escapes double-quoted strings, but never backtick or ANSI_QUOTES identifiers.
+			end := skipSQLQuoted(statement, offset, statement[offset], statement[offset] == '"' && mode == sqlQuoteBackslash)
 			if keepSyntax && end > offset+1 {
 				tokens = append(tokens, "\""+statement[offset+1:end-1])
 				offset = end
