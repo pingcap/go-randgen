@@ -11,7 +11,7 @@ import (
 
 func TestSQLIdentifierBytesAgreeAcrossChecks(t *testing.T) {
 	for _, mode := range []sqlQuoteMode{
-		sqlQuoteStandard, sqlQuoteBackslash, sqlQuotePostgres, sqlQuotePostgresBackslash, sqlQuoteSQLite,
+		sqlQuoteStandard, sqlQuoteBackslash, sqlQuoteMySQLANSI, sqlQuotePostgres, sqlQuotePostgresBackslash, sqlQuoteSQLite,
 	} {
 		for _, mysqlComments := range []bool{false, true} {
 			for _, name := range []string{"café$tag$", "列$tag$", string([]byte{'c', 0x80, '$', 't', '$'})} {
